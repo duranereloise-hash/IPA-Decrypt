@@ -157,6 +157,7 @@ std::string normalize_platform(const std::string& value) {
         return "tvos";
     }
     require(false, "Unsupported TestFlight platform: " + value);
+    return "ios";
 }
 
 bool platform_matches(const std::string& value, const std::string& wanted) {
