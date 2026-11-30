@@ -139,6 +139,37 @@ bool expired(const std::string& value) {
 } // namespace
 
 namespace {
+std::string lowered(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return value;
+}
+
+// Normalizes a requested build platform to "ios" or "tvos"; empty means the session default.
+std::string normalize_platform(const std::string& value) {
+    const auto platform = lowered(value);
+    if (platform.empty() || platform == "iphone" || platform == "ipad" || platform == "ios" ||
+        platform == "iphoneos") {
+        return "ios";
+    }
+    if (platform == "tvos" || platform == "appletv" || platform == "appletvos" || platform == "tv") {
+        return "tvos";
+    }
+    require(false, "Unsupported TestFlight platform: " + value);
+}
+
+bool platform_matches(const std::string& value, const std::string& wanted) {
+    if (value.empty()) {
+        return false;
+    }
+    if (wanted == "tvos") {
+        return value == "tvos" || value == "appletv" || value == "appletvos" || value == "tv" ||
+               value == "3" || value == "4";
+    }
+    return value == "ios" || value == "iphoneos" || value == "1";
+}
+
 void validate_options(const TestFlightOptions& options) {
     ClientOptions headers;
     headers.headers = options.headers;
@@ -151,6 +182,7 @@ void validate_options(const TestFlightOptions& options) {
                                 return c >= 32 && c != 127;
                             }),
             "Invalid TestFlight device options");
+    normalize_platform(options.platform);
 }
 } // namespace
 
@@ -237,6 +269,7 @@ Engine::Engine(const Json& context, Transport transport, TestFlightOptions optio
     validate_options(options);
     device_name_ = options.device_name.empty() ? context.value("deviceName", "TestFlight")
                                                : options.device_name;
+    platform_ = normalize_platform(options.platform);
     account_ = text(context, "accountId");
     session_ = text(context, "sessionId");
     dsid_ = text(context, "dsid");
@@ -354,7 +387,7 @@ Json Engine::catalog() {
     return index;
 }
 
-std::string Engine::find_app(const std::string& bundle) {
+std::string Engine::find_app(const std::string& bundle, const std::string& wanted) {
     auto data = catalog();
     std::string result;
     std::function<void(const Json&, std::string)> matchTree;
@@ -405,11 +438,11 @@ std::string Engine::find_app(const std::string& bundle) {
         const Json body{{"apps", apps}};
         visit(request(4, "appDetails", &body), match);
     }
-    require(!result.empty(), "Application is absent from the iOS TestFlight catalog");
+    require(!result.empty(), "Application is absent from the " + wanted + " TestFlight catalog");
     return result;
 }
 
-std::string Engine::latest_build(const std::string& app) {
+std::string Engine::latest_build(const std::string& app, const std::string& wanted) {
     const auto details = request(3, "apps/" + escape(app));
     std::uint64_t latest = 0;
     std::string result;
@@ -426,8 +459,7 @@ std::string Engine::latest_build(const std::string& app) {
         std::transform(platform.begin(), platform.end(), platform.begin(), [](unsigned char c) {
             return static_cast<char>(std::tolower(c));
         });
-        if (id.empty() ||
-            (!platform.empty() && platform != "ios" && platform != "iphoneos" && platform != "1")) {
+        if (id.empty() || (!platform.empty() && !platform_matches(platform, wanted))) {
             return;
         }
         if (flag(item, "expired") || flag(item, "isExpired") || flag(item, "launchProhibited") ||
@@ -443,14 +475,15 @@ std::string Engine::latest_build(const std::string& app) {
             result = id;
         }
     });
-    require(!result.empty(), "TestFlight returned no available iOS build");
+    require(!result.empty(), "TestFlight returned no available " + wanted + " build");
     return result;
 }
 
-Json Engine::install_metadata(const std::string& bundle) {
+Json Engine::install_metadata(const std::string& bundle, const std::string& platform_hint) {
     require(!bundle.empty(), "Application bundle identifier is required");
-    const auto app = find_app(bundle);
-    const auto build = latest_build(app);
+    const auto wanted = normalize_platform(platform_hint.empty() ? platform_ : platform_hint);
+    const auto app = find_app(bundle, wanted);
+    const auto build = latest_build(app, wanted);
     const auto packet = generate_kbsync(numeric_dsid_, hardware_);
     auto storefront = headers_.at("X-Apple-Store-Front");
     storefront = storefront.substr(0, storefront.find(','));
@@ -467,7 +500,7 @@ Json Engine::install_metadata(const std::string& bundle) {
 
 TestFlightDownload
 download_testflight_ipa(Engine& client, const std::string& bundle, const Path& destination,
-                        bool include_sinf) {
+                        bool include_sinf, const std::string& platform) {
     require(!std::filesystem::exists(destination), "IPA output already exists");
     auto parent = destination.parent_path();
     if (parent.empty()) {
@@ -476,7 +509,7 @@ download_testflight_ipa(Engine& client, const std::string& bundle, const Path& d
     const auto work = parent / (".testflight-download-" + hex(random_bytes(8)));
     require(std::filesystem::create_directories(work), "Cannot create download artifact directory");
     std::filesystem::permissions(work, std::filesystem::perms::owner_all);
-    const auto metadata = client.install_metadata(bundle);
+    const auto metadata = client.install_metadata(bundle, platform);
     const auto sinfs = include_sinf
                            ? archivedetail::sinf_records(metadata.value("sinf", Json()))
                            : std::vector<Bytes>{};

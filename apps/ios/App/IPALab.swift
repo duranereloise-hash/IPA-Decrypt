@@ -329,6 +329,15 @@ import UniformTypeIdentifiers
                     .disabled(busy)
                 Button(L10n.text("下载测试版 IPA"), systemImage: "arrow.down") { startBeta(cleanBeta, bundle: cleanBeta) }
                     .disabled(cleanBeta.isEmpty || busy)
+                Picker(L10n.text("平台"), selection: Binding(
+                    get: { model.storePlatform },
+                    set: { model.storePlatform = $0 })) {
+                    ForEach(StorePlatform.allCases) { platform in
+                        Text(L10n.text(platform.title)).tag(platform)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(busy)
             }
             Section(L10n.text("我的测试")) {
                 Button(L10n.text("读取测试列表"), systemImage: "arrow.clockwise") {

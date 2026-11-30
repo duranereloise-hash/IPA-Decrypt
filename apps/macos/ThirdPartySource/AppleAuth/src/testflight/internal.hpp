@@ -27,7 +27,7 @@ class Engine {
   public:
     Engine(const Json& context, Transport transport, TestFlightOptions options = {});
     Json catalog();
-    Json install_metadata(const std::string& bundle);
+    Json install_metadata(const std::string& bundle, const std::string& platform = {});
 
     const Bytes& hardware() const {
         return hardware_;
@@ -35,10 +35,11 @@ class Engine {
 
   private:
     Json request(unsigned version, const std::string& resource, const Json* body = nullptr);
-    std::string find_app(const std::string& bundle);
-    std::string latest_build(const std::string& app);
+    std::string find_app(const std::string& bundle, const std::string& wanted);
+    std::string latest_build(const std::string& app, const std::string& wanted);
     std::string account_, session_, dsid_;
     std::string device_name_;
+    std::string platform_;
     std::uint64_t numeric_dsid_{};
     Bytes hardware_;
     Headers headers_;
@@ -49,5 +50,5 @@ std::uint64_t
 unwrap_transport(const Path& source, const Path& destination, View hardware20, View dp_info88);
 TestFlightDownload
 download_testflight_ipa(Engine& client, const std::string& bundle, const Path& destination,
-                        bool include_sinf);
+                        bool include_sinf, const std::string& platform = {});
 } // namespace apple_auth::tfdetail

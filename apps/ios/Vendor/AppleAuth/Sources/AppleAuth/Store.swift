@@ -270,8 +270,10 @@ public struct TestFlightOptions: Sendable, Encodable {
     public var headers: [String: String]
     public var deviceModel: String?
     public var deviceName: String?
-    public init(headers: [String: String] = [:], deviceModel: String? = nil, deviceName: String? = nil) {
-        self.headers = headers; self.deviceModel = deviceModel; self.deviceName = deviceName
+    /// Default build platform for TestFlight lookups: "ios" (iPhone/iPad) or "tvos" (Apple TV).
+    public var platform: String
+    public init(headers: [String: String] = [:], deviceModel: String? = nil, deviceName: String? = nil, platform: String = "ios") {
+        self.headers = headers; self.deviceModel = deviceModel; self.deviceName = deviceName; self.platform = platform
     }
 }
 
@@ -350,16 +352,16 @@ public final class TestFlightClient: Sendable {
     public func catalog() async throws -> Data {
         try await runner.perform { handle, _ in try clientData { aauth_testflight_client_catalog(handle, $0) } }
     }
-    public func installMetadata(bundle: String) async throws -> Data {
+    public func installMetadata(bundle: String, platform: String = "ios") async throws -> Data {
         let bundle = try checkedString(bundle)
         return try await runner.perform { handle, _ in
-            try clientData { aauth_testflight_client_install_metadata(handle, bundle, $0) }
+            try clientData { aauth_testflight_client_install_metadata(handle, bundle, platform, $0) }
         }
     }
-    public func download(bundle: String, to file: URL, includeSinf: Bool = true) async throws -> TestFlightDownload {
+    public func download(bundle: String, to file: URL, includeSinf: Bool = true, platform: String = "ios") async throws -> TestFlightDownload {
         let bundle = try checkedString(bundle), path = try localPath(file)
         return try await runner.perform { handle, _ in
-            try decodeStore(TestFlightDownload.self, clientData { aauth_testflight_client_download_ipa(handle, bundle, path, includeSinf ? 1 : 0, $0) })
+            try decodeStore(TestFlightDownload.self, clientData { aauth_testflight_client_download_ipa(handle, bundle, path, includeSinf ? 1 : 0, platform, $0) })
         }
     }
 }

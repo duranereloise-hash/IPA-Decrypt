@@ -219,7 +219,7 @@ TestFlightOptions testflight_options(const char *encoded) {
     const auto json = netdetail::Json::parse(encoded);
     require(json.is_object());
     return {json.value("headers", Headers{}), json.value("deviceModel", std::string{}),
-            json.value("deviceName", std::string{})};
+            json.value("deviceName", std::string{}), json.value("platform", std::string{})};
 }
 
 netdetail::Json archive_info(const TestFlightArchiveInfo &info) {
@@ -824,15 +824,18 @@ aauth_status aauth_testflight_client_catalog(aauth_testflight_client *client,
 }
 
 aauth_status aauth_testflight_client_install_metadata(aauth_testflight_client *client,
-                                                      const char *bundle,
+                                                      const char *bundle, const char *platform,
                                                       aauth_client_buffer *output) {
     return guard([&] {
 #ifdef APPLE_AUTH_WITH_TESTFLIGHT
         require(client && bundle && output);
-        copy_buffer(client->value.install_metadata(bundle), output);
+        copy_buffer(client->value.install_metadata(bundle, platform ? std::string(platform)
+                                                                    : std::string{}),
+                    output);
 #else
         (void)client;
         (void)bundle;
+        (void)platform;
         (void)output;
         throw apple_auth::Error(ErrorCode::unsupported,
                                 "Rebuild with APPLE_AUTH_WITH_TESTFLIGHT=ON");
@@ -842,11 +845,13 @@ aauth_status aauth_testflight_client_install_metadata(aauth_testflight_client *c
 
 aauth_status aauth_testflight_client_download_ipa(aauth_testflight_client *client, const char *bundle,
                                               const char *path, int include_sinf,
+                                              const char *platform,
                                               aauth_client_buffer *output) {
     return guard([&] {
 #ifdef APPLE_AUTH_WITH_TESTFLIGHT
         require(client && bundle && output && (include_sinf == 0 || include_sinf == 1));
-        const auto result = client->value.download(bundle, utf8_path(path), include_sinf != 0);
+        const auto result = client->value.download(bundle, utf8_path(path), include_sinf != 0,
+                                                   platform ? std::string(platform) : std::string{});
         write_json({{"archive", archive_info(result.archive)},
                     {"downloaded_bytes", result.downloaded_bytes},
                     {"artifacts", path_string(result.artifacts)}},
@@ -856,6 +861,7 @@ aauth_status aauth_testflight_client_download_ipa(aauth_testflight_client *clien
         (void)bundle;
         (void)path;
         (void)include_sinf;
+        (void)platform;
         (void)output;
         throw apple_auth::Error(ErrorCode::unsupported,
                                 "Rebuild with APPLE_AUTH_WITH_TESTFLIGHT=ON");

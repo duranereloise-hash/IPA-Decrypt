@@ -275,11 +275,14 @@ aauth_testflight_client_serialize(const aauth_testflight_client *client, aauth_c
 APPLE_AUTH_CLIENT_EXPORT aauth_status
 aauth_testflight_client_catalog(aauth_testflight_client *client, aauth_client_buffer *output);
 APPLE_AUTH_CLIENT_EXPORT aauth_status aauth_testflight_client_install_metadata(
-    aauth_testflight_client *client, const char *bundle, aauth_client_buffer *output);
+    aauth_testflight_client *client, const char *bundle, const char *platform,
+    aauth_client_buffer *output);
 APPLE_AUTH_CLIENT_EXPORT aauth_status
 // include_sinf: 1 copies Apple-provided SINF records; 0 leaves the IPA unpersonalized.
+// platform: "ios" or "tvos"; NULL falls back to the session options platform.
 aauth_testflight_client_download_ipa(aauth_testflight_client *client, const char *bundle,
-                                 const char *path, int include_sinf, aauth_client_buffer *output);
+                                 const char *path, int include_sinf, const char *platform,
+                                 aauth_client_buffer *output);
 APPLE_AUTH_CLIENT_EXPORT aauth_status aauth_appstore_ios_client_create(
     const uint8_t *context_json, size_t size, const aauth_client_options *transport,
     const char *headers_json, aauth_appstore_ios_client **output);

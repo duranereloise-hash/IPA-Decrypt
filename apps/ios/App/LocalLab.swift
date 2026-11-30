@@ -1265,7 +1265,8 @@ struct AccountBook: Codable {
         defer { stopTracking(job.id, task: tracker) }
         do {
             let client = try await testFlight()
-            _ = try await client.download(bundle: bundle, to: path(for: job, clear: false))
+            _ = try await client.download(bundle: bundle, to: path(for: job, clear: false),
+                                          platform: storePlatform.testFlightValue)
             stopTracking(job.id, task: tracker)
             try await received(job)
         } catch {

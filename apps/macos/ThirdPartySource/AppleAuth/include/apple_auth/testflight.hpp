@@ -19,6 +19,8 @@ struct TestFlightOptions {
     Headers headers;
     std::string device_model;
     std::string device_name;
+    // Default build platform for TestFlight lookups: "ios" (iPhone/iPad) or "tvos" (Apple TV).
+    std::string platform;
 };
 
 class TestFlightClient {
@@ -54,14 +56,17 @@ class TestFlightClient {
         std::optional<ByteView> encryption_key = {}, Transport transport = {}, TestFlightOptions options = {});
     APPLE_AUTH_CLIENT_EXPORT void save(const std::filesystem::path& session_file, ByteView encryption_key) const;
     APPLE_AUTH_CLIENT_EXPORT Bytes catalog();
-    APPLE_AUTH_CLIENT_EXPORT Bytes install_metadata(const std::string& bundle);
+    APPLE_AUTH_CLIENT_EXPORT Bytes install_metadata(const std::string& bundle,
+                                                     const std::string& platform = {});
     APPLE_AUTH_CLIENT_EXPORT void save_catalog(const std::filesystem::path& file);
     APPLE_AUTH_CLIENT_EXPORT void save_install_metadata(const std::string& bundle,
                                                         const std::filesystem::path& file);
     // Copies Apple's SINF records into SC_Info by default; content remains encrypted.
+    // platform: "ios" (default) or "tvos"; empty falls back to the session options platform.
     APPLE_AUTH_CLIENT_EXPORT TestFlightDownload download(const std::string& bundle,
                                                          const std::filesystem::path& output,
-                                                         bool include_sinf = true);
+                                                         bool include_sinf = true,
+                                                         const std::string& platform = {});
 
   private:
     struct Impl;
