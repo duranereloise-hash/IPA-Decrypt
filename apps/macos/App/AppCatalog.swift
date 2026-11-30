@@ -23,6 +23,13 @@ enum StorePlatform: String, Codable, CaseIterable, Identifiable, Hashable {
     }
     /// Wire value understood by the Go engine's appstore.ParsePlatform.
     var engineValue: String { rawValue }
+    /// TestFlight build platform value; iPad builds ride the "ios" platform.
+    var testFlightValue: String {
+        switch self {
+        case .tvOS: return "tvos"
+        default: return "ios"
+        }
+    }
 }
 
 /// Apple TV gate: a row must declare Apple TV hardware or platforms.
