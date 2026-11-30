@@ -17,6 +17,12 @@ def main():
  go=w/'ipatool'
  if go.exists():raise SystemExit('Use a fresh work directory; never mutate a previous Go source copy')
  shutil.copytree(SOURCE/'ipatool',go,ignore=shutil.ignore_patterns('.git','*.a','__pycache__'))
+ import hashlib,urllib.request
+ profile=go/'internal/store/profile/data_generated.go'
+ if not profile.is_file():
+  data=urllib.request.urlopen('https://raw.githubusercontent.com/majd/ipatool/3e84853e2e5d60540a5022b64895d496910144eb/internal/store/profile/data_generated.go',timeout=180).read()
+  if hashlib.sha256(data).hexdigest()!='0a77c1b8c42f4157befac81779f2233d308b3d67d057d7785f8398021f38d9fc':raise SystemExit('data_generated.go digest mismatch')
+  profile.parent.mkdir(parents=True,exist_ok=True);profile.write_bytes(data)
  shutil.copyfile(BASE/'Tools/ipatool/main.go',go/'ipalabbridge/main.go')
  shutil.copyfile(BASE/'Tools/ipatool/dynamic_code_support.h',go/'ipalabbridge/dynamic_code_support.h')
  for test in (BASE/'Tools/ipatool/tests').glob('*_test.go'):

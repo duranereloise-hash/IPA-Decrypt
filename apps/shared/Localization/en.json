@@ -1,4 +1,5 @@
 {
+  "平台": "Platform",
   "\n诊断：": "\nDiagnostic: ",
   " · root 权限已确认": " · root access confirmed",
   " · su 已验证": " · su verified",
