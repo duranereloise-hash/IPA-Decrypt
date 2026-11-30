@@ -1,6 +1,7 @@
 import AppleAuth
 import Foundation
 import Security
+import SwiftUI
 
 enum Vault {
     private static func query(_ name: String) -> [String: Any] {
