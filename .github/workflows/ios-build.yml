@@ -30,36 +30,3 @@ jobs:
           name: IPA-Decrypt-iOS-unsigned-arm64
           path: dist/ios/*
           if-no-files-found: error
-  intel:
-    runs-on: macos-13
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Toolchain
-        run: |
-          brew list go >/dev/null 2>&1 || brew install go
-          brew list cmake >/dev/null 2>&1 || brew install cmake
-          brew list ninja >/dev/null 2>&1 || brew install ninja
-          xcodebuild -version
-      - name: Select newest available Xcode
-        run: |
-          for v in Xcode_16.2 Xcode_16.1 Xcode_16.0 Xcode_15.4; do
-            if [ -d "/Applications/$v.app" ]; then sudo xcode-select -s "/Applications/$v.app"; break; fi
-          done
-          xcodebuild -version
-      - name: Rebuild native iOS libraries
-        run: python3 scripts/build-native-ios.py --work .build-work/native --engine tci
-      - name: Prepare Store assets
-        run: python3 scripts/prepare-store-assets.py --check
-      - name: Build app unsigned
-        run: bash scripts/build.sh ios
-      - name: Package unsigned IPA
-        run: python3 scripts/package-ios.py --app .build-work/ios/Build/Products/Release-iphoneos/IPADecrypt.app
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: IPA-Decrypt-iOS-unsigned-intel
-          path: dist/ios/*
-          if-no-files-found: error
