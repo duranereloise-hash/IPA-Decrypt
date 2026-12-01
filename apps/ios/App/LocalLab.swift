@@ -363,6 +363,20 @@ struct AccountBook: Codable {
         persist()
     }
 
+    /// Raw provider error for the record diagnostic; URLs and oversized payloads are stripped.
+    static func diagnostic(for error: Error) -> String {
+        var detail = error.localizedDescription
+        if let range = detail.range(of: "http") { detail = String(detail[..<range.lowerBound]) }
+        detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(detail.prefix(200))
+    }
+
+    private func recordDiagnostic(_ id: UUID, _ error: Error) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].diagnostic = Self.diagnostic(for: error)
+        persist()
+    }
+
     @discardableResult
     func addCredential(_ data: Data, owner: String?, origin: String = "文件导入") throws -> UUID {
         guard data.count == 16 else { throw LabError("请选择恰好 16 字节的 credential.bin。") }
@@ -1251,6 +1265,7 @@ struct AccountBook: Codable {
             try await received(job)
         } catch {
             set(job.id, .failed, friendly(error))
+            recordDiagnostic(job.id, error)
             throw error
         }
     }
@@ -1271,6 +1286,7 @@ struct AccountBook: Codable {
             try await received(job)
         } catch {
             set(job.id, .failed, friendly(error))
+            recordDiagnostic(job.id, error)
             throw error
         }
     }

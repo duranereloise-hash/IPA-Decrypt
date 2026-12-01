@@ -28,6 +28,8 @@ struct LocalJob: Codable, Identifiable {
     var storeApp: AppResult?
     var betaBundle: String?
     var originalComplete: Bool?
+    /// Raw provider error captured for troubleshooting; URLs and oversized text are stripped.
+    var diagnostic: String?
 
     var flow: Flow? { Flow(rawValue: source) }
     var needsStoreLicense: Bool {

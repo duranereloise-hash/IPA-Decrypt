@@ -472,6 +472,9 @@ import UniformTypeIdentifiers
             if let note = job.note {
                 Text(L10n.text(note)).font(.footnote).foregroundStyle(.secondary)
             }
+            if let diagnostic = job.diagnostic {
+                Text(diagnostic).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+            }
             if !active {
                 if let decrypted {
                     recordAction("共享解密版", "square.and.arrow.up") { sharing = ShareFile(url: decrypted) }

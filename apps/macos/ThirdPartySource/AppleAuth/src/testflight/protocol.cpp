@@ -164,11 +164,14 @@ bool platform_matches(const std::string& value, const std::string& wanted) {
     if (value.empty()) {
         return false;
     }
+    const auto ios = value == "ios" || value == "iphoneos" || value == "1";
     if (wanted == "tvos") {
-        return value == "tvos" || value == "appletv" || value == "appletvos" || value == "tv" ||
-               value == "3" || value == "4";
+        // Apple TV builds: TestFlight labels tvOS builds inconsistently across
+        // endpoints ("tvos", "appletv", numeric ids), so in a tvOS request any
+        // non-iOS label identifies the Apple TV build.
+        return !ios;
     }
-    return value == "ios" || value == "iphoneos" || value == "1";
+    return ios;
 }
 
 void validate_options(const TestFlightOptions& options) {
