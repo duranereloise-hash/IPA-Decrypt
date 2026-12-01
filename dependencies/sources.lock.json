@@ -18,7 +18,7 @@
       "path": "apps/macos/ThirdPartySource/AppleAuth",
       "revision": "98c862f7bebc8283a9b87f1578e703f0765dc81d",
       "license": "MIT",
-      "tree_sha256": "f9c8aa9c8bfbd3c6296a2bfd488a653cf82454159f7325210ba9293ad881df7e",
+      "tree_sha256": "ae769f321298470bbc951898b2f0acbfe66ef59eea87b682510c3e8e5c23c191",
       "files": 162,
       "excluded": []
     },
