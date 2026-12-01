@@ -498,7 +498,7 @@ Json Engine::install_metadata(const std::string& bundle, const std::string& plat
                     {"isFromAutoUpdate", false}};
     auto data = request(2, "apps/" + escape(app) + "/builds/" + escape(build) + "/install", &body);
     require(data.is_object() && !text(data, "url").empty() && !text(data, "dpInfo").empty(),
-            "TestFlight returned incomplete install metadata");
+            "TestFlight returned incomplete install metadata: " + data.dump().substr(0, 600));
     return data;
 }
 

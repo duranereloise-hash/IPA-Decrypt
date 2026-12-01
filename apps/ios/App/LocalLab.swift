@@ -368,7 +368,7 @@ struct AccountBook: Codable {
         var detail = error.localizedDescription
         if let range = detail.range(of: "http") { detail = String(detail[..<range.lowerBound]) }
         detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(detail.prefix(200))
+        return String(detail.prefix(600))
     }
 
     private func recordDiagnostic(_ id: UUID, _ error: Error) {
