@@ -4,10 +4,13 @@
 #include <cctype>
 #include <charconv>
 #include <chrono>
+#include <cstring>
 #include <ctime>
+#include <fstream>
 #include <iomanip>
 #include <functional>
 #include <sstream>
+#include <vector>
 
 namespace apple_auth::tfdetail {
 namespace {
@@ -172,6 +175,114 @@ bool platform_matches(const std::string& value, const std::string& wanted) {
         return !ios;
     }
     return ios;
+}
+
+bool is_https(const Json& value) {
+    return value.is_string() && value.get<std::string>().rfind("https://", 0) == 0;
+}
+
+std::vector<std::string> package_variants(const Json& packages) {
+    std::vector<std::string> variants;
+    if (packages.contains("full")) {
+        variants.push_back("full");
+    }
+    for (const auto& [key, value] : packages.items()) {
+        if (key != "full") {
+            variants.push_back(key);
+        }
+    }
+    std::sort(variants.begin() + (packages.contains("full") ? 1 : 0), variants.end());
+    return variants;
+}
+
+// Resolves the download URL from install metadata. tvOS and DEFLATE-variant builds answer
+// with a nested packages tree (packages.<variant>.url, "full" preferred); older iOS shapes
+// carry url at the top level, which the recursive walk also finds.
+std::string install_url(const Json& data) {
+    if (data.is_object()) {
+        const auto packages = data.find("packages");
+        if (packages != data.end() && packages->is_object()) {
+            for (const auto& variant : package_variants(*packages)) {
+                const auto& pkg = packages->at(variant);
+                if (pkg.is_object() && pkg.contains("url") && is_https(pkg.at("url"))) {
+                    return pkg.at("url").get<std::string>();
+                }
+            }
+        }
+        for (const auto& [key, value] : data.items()) {
+            (void)key;
+            const auto nested = install_url(value);
+            if (!nested.empty()) {
+                return nested;
+            }
+        }
+    } else if (data.is_array()) {
+        for (const auto& item : data) {
+            const auto nested = install_url(item);
+            if (!nested.empty()) {
+                return nested;
+            }
+        }
+    }
+    return {};
+}
+
+// dpInfo may legitimately be absent (DEFLATE-variant builds ship a plain zip over CDN),
+// so an empty result means "no transport unwrap", not a failure.
+std::string install_dpinfo(const Json& data) {
+    if (!data.is_object()) {
+        return {};
+    }
+    const auto packages = data.find("packages");
+    if (packages != data.end() && packages->is_object()) {
+        for (const auto& variant : package_variants(*packages)) {
+            const auto& pkg = packages->at(variant);
+            if (pkg.is_object() && pkg.contains("dpInfo") && pkg.at("dpInfo").is_string()) {
+                return pkg.at("dpInfo").get<std::string>();
+            }
+        }
+    }
+    if (data.contains("dpInfo") && data.at("dpInfo").is_string()) {
+        return data.at("dpInfo").get<std::string>();
+    }
+    for (const auto& [key, value] : data.items()) {
+        if (key == "dpInfo" || !(value.is_object() || value.is_array())) {
+            continue;
+        }
+        const auto nested = install_dpinfo(value);
+        if (!nested.empty()) {
+            return nested;
+        }
+    }
+    return {};
+}
+
+// SINF blobs live at data.sinf with a copy under packages.<variant>.sinf; hoist the first
+// object/array found so the download step sees a stable shape.
+Json install_sinf(const Json& data) {
+    if (data.is_object()) {
+        const auto sinf = data.find("sinf");
+        if (sinf != data.end() && (sinf->is_object() || sinf->is_array())) {
+            return *sinf;
+        }
+        for (const auto& [key, value] : data.items()) {
+            (void)key;
+            if (value.is_object() || value.is_array()) {
+                const auto nested = install_sinf(value);
+                if (!nested.is_null()) {
+                    return nested;
+                }
+            }
+        }
+    } else if (data.is_array()) {
+        for (const auto& item : data) {
+            const auto nested = install_sinf(item);
+            if (!nested.is_null()) {
+                return nested;
+            }
+        }
+    }
+    return Json();
 }
 
 void validate_options(const TestFlightOptions& options) {
@@ -497,8 +608,20 @@ Json Engine::install_metadata(const std::string& bundle, const std::string& plat
                     {"storefrontId", storefront},
                     {"isFromAutoUpdate", false}};
     auto data = request(2, "apps/" + escape(app) + "/builds/" + escape(build) + "/install", &body);
-    require(data.is_object() && !text(data, "url").empty() && !text(data, "dpInfo").empty(),
-            "TestFlight returned incomplete install metadata: " + data.dump().substr(0, 600));
+    // tvOS and DEFLATE-variant builds answer with a nested packages tree; the URL lives at
+    // packages.<variant>.url and dpInfo may be null (the CDN file is already a plain zip).
+    const auto url = install_url(data);
+    require(!url.empty(), "TestFlight install metadata has no download URL: " + data.dump().substr(0, 600));
+    const auto dpInfo = install_dpinfo(data);
+    const auto sinf = install_sinf(data);
+    if (!data.is_object()) {
+        data = Json::object();
+    }
+    data["url"] = url;
+    data["dpInfo"] = dpInfo;
+    if (!sinf.is_null()) {
+        data["sinf"] = sinf;
+    }
     return data;
 }
 
@@ -519,11 +642,22 @@ download_testflight_ipa(Engine& client, const std::string& bundle, const Path& d
                            : std::vector<Bytes>{};
     write_private(work / "install-metadata.json", bytes(metadata.dump(2)));
     const auto length = download_file(text(metadata, "url"), work / "transport.bin");
-    unwrap_transport(work / "transport.bin",
-                     work / "applezip.ipa",
-                     client.hardware(),
-                     unbase64(text(metadata, "dpInfo")));
-    auto archive = normalize_ipa(work / "applezip.ipa", destination, bundle, sinfs);
+    const auto dpInfo = unbase64(text(metadata, "dpInfo"));
+    Path source;
+    if (dpInfo.size() == 88) {
+        source = work / "applezip.ipa";
+        unwrap_transport(work / "transport.bin", source, client.hardware(), dpInfo);
+    } else {
+        // DEFLATE-variant builds (dpInfo absent) ship a plain zip over CDN: the download
+        // itself is the archive and no transport unwrap applies.
+        source = work / "transport.bin";
+        std::ifstream input(source, std::ios::binary);
+        char head[4] = {0, 0, 0, 0};
+        input.read(head, 4);
+        require(input.gcount() == 4 && std::memcmp(head, "PK\x03\x04", 4) == 0,
+                "TestFlight download is neither wrapped nor a plain zip");
+    }
+    auto archive = normalize_ipa(source, destination, bundle, sinfs);
     return {{std::move(archive.bundle),
              archive.members,
              archive.encrypted_images,
